@@ -195,6 +195,16 @@ values for Kubernetes. The Hebrew domain `תוקן.ישראל` is stored as puny
 
 See [docs/RUNBOOK.md](docs/RUNBOOK.md) to add a target, roll back a release or rotate the DB password.
 
+## Related projects
+
+The same uptime-monitoring domain, taken through other parts of the DevOps toolbox:
+
+| Repo | What it adds |
+|---|---|
+| [ib-gitops](https://github.com/israelb014/ib-gitops) | Argo CD app-of-apps deploying this chart to dev and prod with Kustomize, PR-based promotion, Sealed Secrets, Loki + Grafana, Prometheus alerts to ntfy and Kyverno policies, tested end to end on kind |
+| [ib-ansible](https://github.com/israelb014/ib-ansible) | Ansible collection that hardens, monitors and backs up the Linux servers underneath, Molecule-tested on Ubuntu 24.04, Debian 12 and Rocky 9 |
+| [ib-aws](https://github.com/israelb014/ib-aws) | Serverless version on AWS (EventBridge, Lambda, DynamoDB, HTTP API) in Terraform modules, tested against an emulator in CI |
+
 ## License
 
 [MIT](LICENSE)
