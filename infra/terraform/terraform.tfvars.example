@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars (git-ignored) or pass with -var.
+image_tag    = "1.0.0"
+kube_context = "kind-ib-status"

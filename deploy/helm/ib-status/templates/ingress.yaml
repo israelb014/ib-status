@@ -1,0 +1,43 @@
+{{- if .Values.ingress.enabled }}
+{{- $api := printf "%s-api" (include "ib-status.fullname" .) }}
+{{- $web := printf "%s-web" (include "ib-status.fullname" .) }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "ib-status.fullname" . }}
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - {{- with .Values.ingress.host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: {{ $api }}, port: { name: http } } }
+          - path: /healthz
+            pathType: Exact
+            backend: { service: { name: {{ $api }}, port: { name: http } } }
+          - path: /readyz
+            pathType: Exact
+            backend: { service: { name: {{ $api }}, port: { name: http } } }
+          {{- if .Values.ingress.exposeMetrics }}
+          - path: /metrics
+            pathType: Exact
+            backend: { service: { name: {{ $api }}, port: { name: http } } }
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ $web }}, port: { name: http } } }
+{{- end }}

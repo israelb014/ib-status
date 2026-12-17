@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ib-status.fullname" . }}-targets
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+data:
+  targets.yaml: |
+    targets:
+    {{- range .Values.targets }}
+      - id: {{ .id | quote }}
+        name: {{ .name | quote }}
+        url: {{ .url | quote }}
+    {{- end }}

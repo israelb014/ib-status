@@ -1,0 +1,7 @@
+IB Status {{ .Chart.AppVersion }} is deployed in namespace {{ .Release.Namespace }}.
+
+Dashboard:  http://{{ default "<ingress-address>" .Values.ingress.host }}/
+API status: http://{{ default "<ingress-address>" .Values.ingress.host }}/api/status
+
+Without an ingress:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ib-status.fullname" . }}-web 8080:80

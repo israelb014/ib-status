@@ -1,0 +1,9 @@
+# Runtime dependencies (pinned). Updated by Dependabot.
+alembic==1.20.1
+fastapi==0.168.1
+httpx==0.29.0
+prometheus-client==0.27.0
+psycopg[binary]==3.3.10
+PyYAML==6.0.5
+SQLAlchemy==2.1.10
+uvicorn==0.58.0

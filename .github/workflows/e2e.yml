@@ -1,0 +1,159 @@
+name: e2e
+
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1" # weekly, Monday 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+env:
+  CLUSTER_NAME: ib-status
+  KIND_VERSION: v0.33.0
+  HELM_VERSION: v3.16.4
+  TERRAFORM_VERSION: 1.17.3
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/ib-status
+
+jobs:
+  kind:
+    name: Deploy to kind with Terraform + smoke tests
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Resolve commit
+        id: rev
+        run: echo "sha=${{ github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.rev.outputs.sha }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Get images (pull the scanned build, else build locally)
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
+        run: |
+          for svc in api worker web; do
+            img="${IMAGE_PREFIX}-${svc}:${SHA}"
+            if docker pull "$img"; then
+              echo "pulled $img"
+            else
+              echo "::notice::$img not in registry, building it"
+              docker build -f "services/${svc}/Dockerfile" -t "$img" .
+            fi
+          done
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          cluster_name: ${{ env.CLUSTER_NAME }}
+          config: deploy/kind/kind-config.yaml
+          wait: 120s
+
+      - name: Load images into kind (no registry pull needed)
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
+        run: |
+          for svc in api worker web; do
+            kind load docker-image --name "$CLUSTER_NAME" "${IMAGE_PREFIX}-${svc}:${SHA}"
+          done
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Build chart dependencies (Bitnami PostgreSQL)
+        run: helm dependency build deploy/helm/ib-status
+
+      - name: terraform init
+        working-directory: infra/terraform
+        run: terraform init -input=false
+
+      - name: terraform apply
+        working-directory: infra/terraform
+        run: >-
+          terraform apply -input=false -auto-approve
+          -var "kube_context=kind-${CLUSTER_NAME}"
+          -var "image_registry=ghcr.io/${{ github.repository_owner }}"
+          -var "image_tag=${{ steps.rev.outputs.sha }}"
+
+      - name: Wait for rollout
+        run: |
+          kubectl -n ib-status rollout status deploy/ib-status-api --timeout=180s
+          kubectl -n ib-status rollout status deploy/ib-status-worker --timeout=180s
+          kubectl -n ib-status rollout status deploy/ib-status-web --timeout=180s
+          kubectl -n ib-status rollout status statefulset/ib-status-postgresql --timeout=180s
+
+      - name: Install smoke test deps
+        run: python3 -c "import yaml" 2>/dev/null || pip install pyyaml
+
+      - name: Smoke tests through the ingress
+        run: scripts/smoke-test.sh http://localhost ib-status.localtest.me
+
+      - name: Prometheus scrapes the API via ServiceMonitor
+        run: scripts/verify-prometheus.sh
+
+      - name: Summary
+        if: always()
+        run: |
+          kubectl get all -n ib-status -o wide || true
+          kubectl get ingress,networkpolicy,hpa,pdb,servicemonitor,secret,configmap -n ib-status || true
+          {
+            echo "### kubectl get all -n ib-status"
+            echo '```'
+            kubectl get all -n ib-status 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -80 || true
+          kubectl -n ib-status describe pods || true
+          for c in api worker web; do
+            echo "::group::logs $c"
+            kubectl -n ib-status logs -l app.kubernetes.io/component=$c --all-containers --tail=200 --prefix || true
+            echo "::endgroup::"
+          done
+          kubectl -n ib-status logs -l app.kubernetes.io/component=migrate --tail=200 || true
+          kubectl -n ib-status logs statefulset/ib-status-postgresql --tail=100 || true
+          kubectl -n ingress-nginx logs -l app.kubernetes.io/component=controller --tail=100 || true
+
+      - name: terraform destroy
+        if: always()
+        working-directory: infra/terraform
+        run: >-
+          terraform destroy -input=false -auto-approve
+          -var "kube_context=kind-${CLUSTER_NAME}"
+          -var "image_registry=ghcr.io/${{ github.repository_owner }}"
+          -var "image_tag=${{ steps.rev.outputs.sha }}" || true
+
+      - name: Delete kind cluster
+        if: always()
+        run: kind delete cluster --name "$CLUSTER_NAME" || true

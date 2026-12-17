@@ -1,0 +1,165 @@
+# Default values for ib-status. See values-ci.yaml for the kind cluster overrides.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  registry: ghcr.io/israelb014
+  # Defaults to .Chart.AppVersion. CI sets this to the git SHA.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+# Shared pod/container security settings (restricted Pod Security Standard).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  privileged: false
+  capabilities:
+    drop: ["ALL"]
+
+database:
+  # Host defaults to "<release>-postgresql" (the bundled Bitnami chart).
+  host: ""
+  port: 5432
+  name: ibstatus
+  user: ibstatus
+  # Secret with keys "password" (app user) and "postgres-password" (admin).
+  # Terraform creates it from random_password; set createSecret=true to let the chart do it.
+  existingSecret: ib-status-db
+  createSecret: true
+
+worker:
+  replicas: 1
+  checkIntervalSeconds: 60
+  checkTimeoutSeconds: 10
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 192Mi }
+
+api:
+  replicas: 2
+  port: 8000
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+web:
+  replicas: 2
+  port: 8080
+  runAsUser: 10101
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { cpu: 100m, memory: 64Mi }
+
+migration:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 192Mi }
+
+# Targets file rendered into a ConfigMap and mounted into the worker.
+targets:
+  - id: ib-fix
+    name: ib-fix.com
+    url: https://ib-fix.com
+  - id: tokan-israel
+    name: תוקן.ישראל
+    url: https://xn--9dbuxk.xn--4dbrk0ce
+  - id: ibgames
+    name: IB Games
+    url: https://israelb014.github.io/ibgames
+  - id: lobby-screen
+    name: Lobby Screen
+    url: https://israelb014.github.io/lobby-screen
+  - id: hamoshav
+    name: Hamoshav
+    url: https://israelb014.github.io/hamoshav
+  - id: merotz-wiki
+    name: Merotz Wiki
+    url: https://israelb014.github.io/merotz-wiki
+
+ingress:
+  enabled: true
+  className: nginx
+  host: ""
+  annotations: {}
+  # /metrics is normally scraped in-cluster only; CI exposes it for smoke tests.
+  exposeMetrics: false
+  tls: []
+
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+  # Worker may reach the public internet on these ports, never private ranges.
+  workerEgressPorts: [80, 443]
+  workerEgressExcept:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 169.254.0.0/16
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+grafanaDashboard:
+  enabled: false
+  labels:
+    grafana_dashboard: "1"
+
+postgresql:
+  enabled: true
+  # PostgreSQL 16. Bitnami moved versioned images to the bitnamilegacy repo in 2025.
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/postgresql
+    tag: 16.6.0-debian-12-r2
+  global:
+    security:
+      allowInsecureImages: true
+  auth:
+    username: ibstatus
+    database: ibstatus
+    existingSecret: ib-status-db
+    secretKeys:
+      adminPasswordKey: postgres-password
+      userPasswordKey: password
+  # The chart's own policy allows every pod on 5432 and all egress; ours is stricter.
+  networkPolicy:
+    enabled: false
+  primary:
+    networkPolicy:
+      enabled: false
+    podSecurityContext:
+      fsGroup: 10001
+    containerSecurityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    persistence:
+      size: 2Gi

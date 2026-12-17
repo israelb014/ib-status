@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+crash.log
+
+# Helm
+deploy/helm/ib-status/charts/*.tgz
+
+# Local env / secrets
+.env
+*.pem
+*.key
+kubeconfig*
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+node_modules/

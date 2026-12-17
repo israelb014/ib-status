@@ -1,0 +1,31 @@
+# Overrides for the ephemeral kind cluster used by the e2e workflow.
+image:
+  pullPolicy: IfNotPresent   # images are side-loaded with `kind load`
+
+database:
+  createSecret: false        # Terraform creates the Secret from random_password
+
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+
+web:
+  replicas: 1
+
+ingress:
+  host: ib-status.localtest.me
+  exposeMetrics: true
+
+serviceMonitor:
+  enabled: true
+
+grafanaDashboard:
+  enabled: true
+
+postgresql:
+  primary:
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+    persistence:
+      size: 1Gi

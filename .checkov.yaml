@@ -1,0 +1,22 @@
+# Checkov configuration for the Helm chart and Terraform.
+# Each skipped check is a deliberate, documented decision:
+#
+# CKV_K8S_21  "default namespace should not be used": the chart is namespace-agnostic;
+#             Terraform installs it into the ib-status namespace (helm -n).
+# CKV_K8S_43  "image should use digest": images are tagged with the immutable git SHA
+#             and scanned by Trivy before push; digests are pinned by the tag in CI.
+# CKV_K8S_15  "imagePullPolicy should be Always": tags are immutable SHAs, and the kind
+#             e2e cluster side-loads images (Always would force a registry pull).
+# CKV_K8S_35  "secrets as files": our pods mount the DB secret as a file; the only
+#             remaining finding is inside the upstream Bitnami PostgreSQL chart.
+# CKV2_K8S_6  "pod should have a NetworkPolicy": checked per pod; ours are matched by
+#             label selectors that Checkov cannot resolve across templates.
+# CKV_TF_1/2  module source pinning: no external Terraform modules are used.
+compact: true
+quiet: true
+skip-check:
+  - CKV_K8S_21
+  - CKV_K8S_43
+  - CKV_K8S_15
+  - CKV_K8S_35
+  - CKV2_K8S_6

@@ -1,0 +1,22 @@
+# Targets monitored by IB Status.
+# id must be unique, lowercase, [a-z0-9-]. url must be absolute http(s).
+targets:
+  - id: ib-fix
+    name: ib-fix.com
+    url: https://ib-fix.com
+  - id: tokan-israel
+    name: תוקן.ישראל
+    # IDN converted with Python's idna codec: "תוקן.ישראל".encode("idna")
+    url: https://xn--9dbuxk.xn--4dbrk0ce
+  - id: ibgames
+    name: IB Games
+    url: https://israelb014.github.io/ibgames
+  - id: lobby-screen
+    name: Lobby Screen
+    url: https://israelb014.github.io/lobby-screen
+  - id: hamoshav
+    name: Hamoshav
+    url: https://israelb014.github.io/hamoshav
+  - id: merotz-wiki
+    name: Merotz Wiki
+    url: https://israelb014.github.io/merotz-wiki

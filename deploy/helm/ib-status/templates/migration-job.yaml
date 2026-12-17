@@ -1,0 +1,52 @@
+{{- $c := dict "ctx" . "component" "migrate" -}}
+# Runs `alembic upgrade head`.
+# - pre-upgrade: the schema is migrated before new api/worker pods roll out.
+# - post-install: on the very first install the bundled PostgreSQL does not exist
+#   yet during pre-install, so the first migration runs right after it is ready.
+#   api readiness only needs the DB, and the worker retries until tables exist.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ib-status.fullname" . }}-migrate
+  labels:
+    {{- include "ib-status.componentLabels" $c | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "ib-status.componentLabels" $c | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "ib-status.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ib-status.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "ib-status.image" (dict "ctx" . "component" "api") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["alembic", "upgrade", "head"]
+          env:
+            {{- include "ib-status.dbEnv" . | nindent 12 }}
+          securityContext:
+            {{- include "ib-status.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "ib-status.dbSecretMount" . | nindent 12 }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        {{- include "ib-status.dbSecretVolume" . | nindent 8 }}
+        - name: tmp
+          emptyDir: { sizeLimit: 16Mi }

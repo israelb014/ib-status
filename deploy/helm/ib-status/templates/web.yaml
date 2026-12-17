@@ -1,0 +1,69 @@
+{{- $c := dict "ctx" . "component" "web" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ib-status.fullname" . }}-web
+  labels:
+    {{- include "ib-status.componentLabels" $c | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "ib-status.componentSelector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ib-status.componentLabels" $c | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "ib-status.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- $psc := deepCopy .Values.podSecurityContext }}
+        {{- $_ := set $psc "runAsUser" .Values.web.runAsUser }}
+        {{- $_ := set $psc "runAsGroup" .Values.web.runAsUser }}
+        {{- $_ := set $psc "fsGroup" .Values.web.runAsUser }}
+        {{- toYaml $psc | nindent 8 }}
+      containers:
+        - name: web
+          image: {{ include "ib-status.image" $c }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.web.port }}
+              protocol: TCP
+          securityContext:
+            {{- include "ib-status.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+          livenessProbe:
+            httpGet: { path: /nginx-health, port: http }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /nginx-health, port: http }
+            periodSeconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ib-status.fullname" . }}-web
+  labels:
+    {{- include "ib-status.componentLabels" $c | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ib-status.componentSelector" $c | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

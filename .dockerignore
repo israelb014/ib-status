@@ -1,0 +1,11 @@
+**
+!app/requirements.txt
+!app/pyproject.toml
+!app/src/**
+!app/alembic.ini
+!app/migrations/**
+!config/targets.yaml
+!web/index.html
+!web/nginx.conf
+!web/gzip.conf
+**/__pycache__

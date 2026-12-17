@@ -1,0 +1,155 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $pg := dict "app.kubernetes.io/name" "postgresql" "app.kubernetes.io/instance" .Release.Name }}
+# 1. Deny everything in the namespace by default (ingress and egress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ib-status.fullname" . }}-default-deny
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# 2. Every pod may resolve DNS through CoreDNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ib-status.fullname" . }}-allow-dns
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# 3. api: reachable from the ingress controller and Prometheus; talks to Postgres.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ib-status.fullname" . }}-api
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ib-status.componentSelector" (dict "ctx" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.ingressNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.monitoringNamespace }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.api.port }} }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $pg | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.database.port }} }
+---
+# 4. web: reachable from the ingress controller only; no egress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ib-status.fullname" . }}-web
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ib-status.componentSelector" (dict "ctx" . "component" "web") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.ingressNamespace }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.web.port }} }
+---
+# 5. worker: no ingress; Postgres + public internet (HTTP/S, no private ranges).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ib-status.fullname" . }}-worker
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ib-status.componentSelector" (dict "ctx" . "component" "worker") | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $pg | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.database.port }} }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml $np.workerEgressExcept | nindent 14 }}
+      ports:
+        {{- range $np.workerEgressPorts }}
+        - { protocol: TCP, port: {{ . }} }
+        {{- end }}
+---
+# 6. migration job: Postgres only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ib-status.fullname" . }}-migrate
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ib-status.componentSelector" (dict "ctx" . "component" "migrate") | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $pg | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.database.port }} }
+---
+# 7. Postgres: accepts connections from api, worker and migration pods only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ib-status.fullname" . }}-db-access
+  labels:
+    {{- include "ib-status.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $pg | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range list "api" "worker" "migrate" }}
+        - podSelector:
+            matchLabels:
+              {{- include "ib-status.componentSelector" (dict "ctx" $ "component" .) | nindent 14 }}
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.database.port }} }
+{{- end }}

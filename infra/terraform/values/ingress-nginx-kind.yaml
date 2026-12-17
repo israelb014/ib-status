@@ -1,0 +1,28 @@
+# ingress-nginx tuned for kind: bind host ports 80/443 on the node labelled
+# ingress-ready=true (see deploy/kind/kind-config.yaml).
+controller:
+  hostPort:
+    enabled: true
+  service:
+    type: NodePort
+  publishService:
+    enabled: false
+  extraArgs:
+    publish-status-address: localhost
+  nodeSelector:
+    ingress-ready: "true"
+    kubernetes.io/os: linux
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Equal
+      effect: NoSchedule
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+  metrics:
+    enabled: false

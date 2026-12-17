@@ -1,0 +1,18 @@
+apiVersion: v2
+name: ib-status
+description: IB Status - uptime monitor (API, worker, dashboard) with in-cluster PostgreSQL
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/israelb014/ib-status
+sources:
+  - https://github.com/israelb014/ib-status
+keywords: [uptime, monitoring, fastapi, prometheus]
+maintainers:
+  - name: israelb014
+    url: https://github.com/israelb014
+dependencies:
+  - name: postgresql
+    version: 15.5.38
+    repository: oci://registry-1.docker.io/bitnamicharts
+    condition: postgresql.enabled

@@ -1,0 +1,76 @@
+{{- $c := dict "ctx" . "component" "worker" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ib-status.fullname" . }}-worker
+  labels:
+    {{- include "ib-status.componentLabels" $c | nindent 4 }}
+spec:
+  # One worker: checks are cheap and a second replica would double every check.
+  replicas: {{ .Values.worker.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ib-status.componentSelector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ib-status.componentLabels" $c | nindent 8 }}
+      annotations:
+        checksum/targets: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "ib-status.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ib-status.podSecurityContext" . | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: worker
+          image: {{ include "ib-status.image" $c }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- include "ib-status.dbEnv" . | nindent 12 }}
+            - name: TARGETS_FILE
+              value: /config/targets.yaml
+            - name: CHECK_INTERVAL_SECONDS
+              value: {{ .Values.worker.checkIntervalSeconds | quote }}
+            - name: CHECK_TIMEOUT_SECONDS
+              value: {{ .Values.worker.checkTimeoutSeconds | quote }}
+            - name: HEARTBEAT_FILE
+              value: /tmp/worker-heartbeat
+          securityContext:
+            {{- include "ib-status.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          livenessProbe:
+            exec:
+              command: ["python", "-m", "ibstatus.healthcheck", "worker"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command: ["python", "-m", "ibstatus.healthcheck", "worker"]
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 10
+          volumeMounts:
+            {{- include "ib-status.dbSecretMount" . | nindent 12 }}
+            - name: targets
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        {{- include "ib-status.dbSecretVolume" . | nindent 8 }}
+        - name: targets
+          configMap:
+            name: {{ include "ib-status.fullname" . }}-targets
+        - name: tmp
+          emptyDir: { sizeLimit: 16Mi }
