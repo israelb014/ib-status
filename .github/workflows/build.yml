@@ -49,6 +49,8 @@ jobs:
             type=raw,value=${{ github.sha }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=ib-status-${{ matrix.service }}
 
       # Build once into the local Docker engine so it can be scanned before pushing.
       - name: Build image
@@ -72,6 +74,7 @@ jobs:
           exit-code: "1"
           format: table
           scanners: vuln
+          version: v0.77.0
 
       - name: SBOM (SPDX, syft)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4

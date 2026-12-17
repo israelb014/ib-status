@@ -9,6 +9,10 @@ updates:
   - package-ecosystem: docker
     directories: [/services/api, /services/worker, /services/web]
     schedule: { interval: weekly }
+    ignore:
+      # Stay on Python 3.12 (patch updates only); bump minor versions deliberately.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
