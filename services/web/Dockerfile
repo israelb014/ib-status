@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # IB Status dashboard (static, nginx). Build context: repository root.
 
-FROM alpine:3.23 AS assets
+FROM alpine:3.24 AS assets
 WORKDIR /site
 COPY web/index.html ./
 # Pre-compress so nginx can serve .gz without spending CPU per request.
