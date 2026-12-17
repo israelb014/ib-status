@@ -7,7 +7,7 @@ COPY web/index.html ./
 # Pre-compress so nginx can serve .gz without spending CPU per request.
 RUN gzip -9 -k index.html
 
-FROM nginxinc/nginx-unprivileged:1.29.8-alpine3.23 AS runtime
+FROM nginxinc/nginx-unprivileged:1.31.2-alpine3.23 AS runtime
 LABEL org.opencontainers.image.title="ib-status-web" \
       org.opencontainers.image.description="IB Status dashboard" \
       org.opencontainers.image.source="https://github.com/israelb014/ib-status" \
